@@ -1,0 +1,33 @@
+{
+  "name": "wenming-huandai",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node server.mjs --lab",
+    "dev": "node --watch server.mjs",
+    "check": "node tools/check-gateway.mjs",
+    "test": "node tools/check-gateway.mjs && node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:ui": "node tools/ui-test.mjs && node tools/check-todos.mjs",
+    "atlas": "node tools/item-atlas.mjs",
+    "build": "node tools/package.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "pngjs": "7.0.0",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "luaparse": "0.3.1",
+    "playwright-core": "1.66.1"
+  },
+  "description": "文明环带，连接 Minecraft 项目协作与 AFN 信道的自托管工作区",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhengkanqin/wenming-huandai.git"
+  }
+}

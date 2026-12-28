@@ -1,0 +1,38 @@
+import '../tools/test-env.mjs';
+process.env.INITIAL_ADMIN_PASSWORD='fixture-pass-42';
+delete process.env.INITIAL_ADMIN_PASSWORD_FILE;
+import test from 'node:test';
+import {mkdtempSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+mkdirSync('.cache/tests',{recursive:true});
+process.env.DATA_DIR=mkdtempSync(resolve('.cache/tests','lease-'));
+process.env.NODE_ENV='test';
+const {get,put,initialize,db}=await import('../lib/core.mjs');
+const {queue,gatewayCall,expireCommands,cleanHistory}=await import('../lib/channels.mjs');
+await initialize();
+test('同一网关的两个电脑实例不能同时领取',()=>{
+ const id='private-noah';
+ const sync=(instance)=>gatewayCall(id,'POST','sync',{gateway:id,computer:4,instance,channels:[]});
+ sync('host-1');assert.throws(()=>sync('host-2'),/其他电脑/);
+ assert.throws(()=>gatewayCall(id,'GET','poll',{}),/其他电脑/);
+ sync('host-1');
+});
+test('脉冲离线过期、回执未知、租约重发、失败终止',()=>{
+ const g='public-gateway',poll=()=>gatewayCall(g,'GET','poll',{}).commands;
+ const create=()=>queue('rio',{id:'public:production',ticks:10,strength:9,requestId:randomUUID()},'pulse');
+ const q=create();assert.equal(q.expiresAt-q.createdAt,60000);
+ expireCommands(q.expiresAt);assert.equal(get('command',q.id).status,'expired');assert.equal(poll().length,0);
+ const r=create();const first=poll()[0];assert.equal(first.id,r.id);assert.equal(poll().length,0);
+ put('command',{...get('command',r.id),leaseUntil:1});const retry=poll()[0];
+ assert.equal(retry.id,r.id);assert.notEqual(retry.lease,first.lease);
+ assert.throws(()=>gatewayCall(g,'POST','ack',{...first,ok:true}),/回执已过期/);
+ gatewayCall(g,'POST','ack',{...retry,ok:false,error:'invalid_frequency_or_auth'});
+ assert.equal(get('command',r.id).status,'failed');assert.equal(poll().length,0);
+ const a=create();poll();expireCommands(a.expiresAt);assert.equal(get('command',a.id).status,'unknown');
+ const b=create();const tip=poll()[0];gatewayCall(g,'POST','ack',{...tip,ok:false,uncertain:true,error:'interrupted'});
+ assert.equal(get('command',b.id).status,'unknown');
+ cleanHistory(Date.now()+8*86400000);assert.equal(get('command',b.id),undefined);
+});
+test.after(()=>db.close());

@@ -1,0 +1,55 @@
+# Dependencies and output
+node_modules/
+.cache/
+build/
+dist/
+coverage/
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+
+# Server state, uploads, game assets and exports
+data/
+run/
+mods/
+uploads/
+maps/
+xaero/
+item-icons/
+*.jar
+*.nbt
+*.sqlite*
+*.db*
+*.bak
+gateways.json*
+invites.json*
+pocket.json*
+install-*.lua
+*.local.*
+*.local
+
+# Deployment secrets
+.private/
+.ssh/
+secrets/
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+known_hosts*
+id_rsa*
+id_ed25519*
+*password*.txt
+
+# Local tooling
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

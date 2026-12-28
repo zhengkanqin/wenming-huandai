@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture} from '../tools/test-service.mjs';
+
+test('同步策略，按需只取一次完整值、保留缓存且相同心跳不广播', async t=>{
+  const f=await fixture(); t.after(f.close);
+  const api=f.client(),gateway=f.client('private-miner2'),other=f.client();
+  const start=await api.login('miner2');await other.login('noah');
+  const id='private:miner2',path='channels/'+encodeURIComponent(id);
+  let row=start.channels.find(c=>c.id===id);
+  const read=async()=> (await api.snapshot()).channels.find(c=>c.id===id);
+  const sample=async patch=>gateway('gateway/sync',{instance:'test',channels:[{id,version:row.version,name:row.binding,side:'back',strength:1,present:true,revision:1,value:'a',...patch}]});
+  assert.equal((await sample()).channels.find(c=>c.id===id).read,true);
+  assert.equal((await sample()).changed,false);
+  row=(await api(path,{version:row.version,readMode:'demand'},'PATCH')).channel;
+  const idle={deferred:true,strength:7,revision:2,value:undefined};
+  assert.equal((await sample(idle)).channels.find(c=>c.id===id).read,false);
+  assert.equal((await read()).value,'a');
+  assert.equal((await read()).strength,7);
+  await other(path+'/refresh',{},'POST',404);
+  assert.equal((await api(path+'/refresh',{})).requested,true);
+  assert.equal((await sample(idle)).channels.find(c=>c.id===id).read,true);
+  assert.equal((await sample({value:'b',revision:2})).channels.find(c=>c.id===id).read,false);
+  const result=await read();assert.equal(result.value,'b');assert(result.readCompletedAt>0);
+  await sample({value:'c',revision:3});assert.equal((await read()).value,'b');
+  await api(path+'/refresh',{});await sample({error:'missing_channel'});
+  assert.equal((await read()).refreshRequestedAt,0);
+  assert.equal((await read()).error,'missing_channel');
+  const map=(await api('channels',{name:'地图',binding:'定位',mappingType:'map',spaceId:'private-miner2'})).channel;
+  assert.equal(map.type,'map');
+  assert.equal((await api('channels/'+map.id,{version:map.version,mappingType:'none'},'PATCH')).channel.type,'text');
+});

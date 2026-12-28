@@ -1,0 +1,92 @@
+.oa-flow{display:flex;flex-direction:column;height:100%;min-height:0}
+.screen.projects:has(.oa-flow){display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);min-height:0;height:100%;overflow:hidden}
+.projects:has(.oa-flow) .oa-section{grid-template-rows:auto minmax(0,1fr);min-height:0}
+.oa-body[data-tab=flow]{min-height:0}
+.screen.projects:has(.oa-full-flow) :is(.oa-section,.oa-body){animation:none}
+.flow-tools{display:flex;align-items:center;gap:10px;padding:10px 13px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.flow-info{display:flex;gap:12px;align-items:center;color:var(--dim);font-size:13px;min-width:0}
+.flow-actions{margin-left:auto;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.flow-actions:empty{display:none}
+.flow-actions:empty+.oa-mode{margin-left:auto}
+.flow-viewport{position:relative;flex:1;min-height:0;overflow:hidden;background-color:#f0f4e8;background-image:linear-gradient(#d5e2d4 1px,transparent 1px),linear-gradient(90deg,#d5e2d4 1px,transparent 1px);background-size:24px 24px;touch-action:none;cursor:grab}
+.flow-viewport:active{cursor:grabbing}
+.flow-world{position:absolute;inset:0;transform-origin:0 0}
+.flow-world.glide{transition:transform .22s var(--ease)}
+.flow-wires{position:absolute;overflow:visible;pointer-events:none}
+.flow-lines{pointer-events:none}
+.flow-edge.mutable{pointer-events:all;cursor:pointer}
+.flow-path{fill:none;stroke:#7b9c87;stroke-width:3}
+.flow-edge.ready .flow-path{stroke:#4b966c}
+.flow-edge.passed .flow-path{stroke:#579eb0}
+.flow-edge.waiting .flow-path{stroke:#c9a26b;stroke-dasharray:7 5}
+.flow-hit{fill:none;stroke:transparent;stroke-width:16}
+.flow-cut{display:none;pointer-events:none}
+.flow-edge.mutable:hover .flow-cut{display:block}
+.flow-cut circle{fill:#fffdf3;stroke:#a05a43}
+.flow-cut path{stroke:#a05a43;stroke-width:1.5}
+.flow-tip{fill:#7b9c87}
+.flow-tip.passed{fill:#579eb0}
+.flow-tip.waiting{fill:#c9a26b}
+.flow-tip.ready{fill:#4b966c}
+.flow-nodes{position:absolute;inset:0}
+.flow-card{position:absolute;top:0;left:0;width:var(--node-w);min-height:var(--node-h)}
+.flow-card [data-flow=next]{position:absolute;right:-13px;top:calc(50% - 13px);width:26px;height:26px;border:1px solid #67957c;border-radius:50%;background:#f3f8e8;color:#2c7353;box-shadow:0 2px #38563a26}
+.flow-card [data-flow=next]:hover{background:#d6efc7}
+.flow-cap .icon-btn{width:24px;height:24px;margin-left:auto}
+.flow-card .oa-state{padding:2px 5px}
+.flow-card .oa-meter{height:5px}
+.flow-card .oa-stack{padding-left:5px}
+.flow-card .oa-stack .avatar{width:20px;height:20px}
+.flow-base>span:not(.grow){flex:none;display:inline-flex;align-items:center;white-space:nowrap;gap:2px}
+.flow-face{min-height:inherit;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px 1fr 22px 5px;gap:6px;padding:9px 14px;background:#fffdf3;border:1px solid #6f9183;border-bottom:3px solid #598071;border-radius:8px;box-shadow:0 3px #314e4320,0 7px 15px #314e4312,inset 0 2px #fff;cursor:grab;overflow:hidden}
+.flow-card[data-state=done] .flow-face{border-color:#559b70}
+.oa-flow:not(.flow-editing) .flow-face{cursor:pointer}
+.oa-flow:not(.flow-editing) .flow-face:is(:hover,:focus-within){background:#f4f9e9;border-color:#4a9164}
+.oa-flow .panning .flow-face{cursor:grabbing}
+.flow-card[data-state=blocked] .flow-face{border-color:#c4745a}
+.flow-card[data-state=waiting] .flow-face{border-color:#c7a26d}
+.flow-card.moving .flow-face{box-shadow:0 8px 16px #314e4330;cursor:grabbing}
+.flow-cap,.flow-base{display:flex;align-items:center;gap:6px;min-width:0}
+.flow-cap>span:first-child{font:700 11px Consolas;color:#72837a}
+.flow-name{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;font-size:15px;line-height:1.4;font-weight:700;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.flow-base{font-size:11px;color:var(--dim);min-width:0}
+.flow-base b{font-size:14px;color:var(--leaf);flex:none}
+.flow-port{position:absolute;z-index:2;width:18px;height:18px;border:2px solid #4b966c;border-radius:50%;background:#f5f8e9;opacity:.6}
+.flow-port:hover,.flow-card.connecting .flow-port,.flow-card.targeted .flow-port{opacity:1;background:#d0ebc7;transform:scale(1.15)}
+.flow-in{left:-9px;top:calc(50% - 9px)}
+.flow-out{right:-9px;top:calc(50% - 9px)}
+.flow-end{position:absolute;display:flex;align-items:center;gap:5px;padding:8px 11px;background:#e1efd8;border:1px solid #79a07b;border-radius:15px;color:#346d4c;font-size:12px}
+.flow-end{inset:0 auto auto 0;visibility:hidden}
+.flow-end.placed{visibility:visible}
+.flow-end{white-space:nowrap;justify-content:center;width:86px;height:38px}
+.flow-float{position:absolute;inset:0;pointer-events:none}
+.flow-zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:2px;padding:3px;background:#fffdf1ec;border:1px solid #638577;border-radius:6px;pointer-events:auto}
+.flow-zoom .icon-btn{width:32px;height:32px}
+.zoom-value{min-width:52px;padding:0 6px;color:#48675b}
+.flow-hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:6px 10px;border-radius:4px;background:#fffdf1e8;color:#466257;font-size:12px;pointer-events:none}
+.flow-hint.flow-error{color:#a34837;background:#ffe9db}
+.oa-full-flow{position:fixed!important;inset:0;z-index:20;border-radius:0}
+.oa-full-flow .flow-viewport{min-height:0}
+.recent-node .flow-face{animation:oa-pulse 1.2s ease}
+.oa-empty-flow{overflow:hidden}
+@media(max-width:720px){.flow-tools{gap:4px}
+.flow-actions{gap:3px}
+.flow-actions .btn{padding-inline:7px}
+.flow-info{font-size:12px;gap:5px}
+.flow-zoom{bottom:6px;right:6px}
+.flow-tools{padding:7px}
+.flow-actions .btn:not([data-flow=edit]) span{display:none}
+}
+
+
+@media(max-width:570px){
+  .flow-tools .flow-info{display:none}
+  .flow-actions,.flow-actions:empty+.oa-mode{margin-left:0}
+  .flow-tools .oa-mode{margin-left:auto}
+  .flow-actions button{min-height:32px}
+}
+@media(max-width:395px){
+  .flow-editing .oa-mode svg{display:none}
+  .flow-editing .flow-actions button{width:29px;min-width:0;padding:0}
+}
+@media(max-height:540px){.projects:has(.oa-flow) .page-head{min-height:44px;padding-block:3px}.projects:has(.oa-flow) .oa-section{gap:5px}.flow-tools{padding:4px 8px}}
