@@ -71,6 +71,9 @@ label.check{display:flex;align-items:center;gap:8px;min-height:30px}
 .copy{white-space:pre-wrap}
 .panel,.entry,dialog{background:var(--paper);border:1px solid #6d8987;border-bottom:3px solid #608084;box-shadow:var(--shadow),inset 0 3px #fff,inset 0 -3px #e2e6d5;border-radius:10px;color:var(--ink)}
 #launch,.signin{display:flex;align-items:center;justify-content:center;height:100%}
+#launch{position:relative}
+.launch-message{position:absolute;top:calc(50% + 55px);width:100%;padding:0 16px;text-align:center;color:#204f4a;font-size:15px;font-weight:600}
+#reconnect{margin:14px auto 0}
 #launch img{animation:launch-appear .25s .15s both}
 @keyframes launch-appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .signin{padding:22px 16px;overflow:auto}
@@ -83,13 +86,15 @@ label.check{display:flex;align-items:center;gap:8px;min-height:30px}
 #login-form label{font-weight:700;font-size:14px;color:#294f48}
 .signin-field{margin-top:7px;padding:0 6px 0 12px;display:flex;align-items:center;gap:10px;background:#fffef8;border:1px solid #96b3a6;border-radius:7px;box-shadow:inset 0 2px #314b5210,0 1px white;color:#54766b;transition:box-shadow .14s,border-color .14s}
 .signin-field:focus-within{border-color:#31835c;box-shadow:0 0 0 3px #4eaf7a30,inset 0 2px #314b5210}
-.signin-field+label:not(.remember){margin-top:20px}
+.signin-field+label{margin-top:20px}
 .signin-field input{font-size:16px;min-height:46px;padding:6px 0;background:transparent;color:var(--ink);border:0;box-shadow:none}
 .signin-field input::placeholder{color:#83938f;font-size:14px}
 #login-avatar,#login-key{display:grid;place-items:center;flex:none;width:24px}
 #login-avatar .avatar{width:24px;height:24px}
 #password::-ms-reveal{display:none}
-#login-form .remember{margin:10px 0 14px;font-size:13px;font-weight:500;width:fit-content;cursor:pointer}
+.login-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 8px;margin:10px 0 14px}
+#login-form .login-options label{font-size:13px;font-weight:500;gap:6px;min-height:34px;cursor:pointer;white-space:nowrap}
+#login-form .login-options input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 #login-error:not(:empty){margin:-5px 0 12px}
 #login-btn{min-height:46px;font-size:16px;font-weight:700;letter-spacing:.15em;border-radius:7px}
 @media(max-width:680px){
@@ -104,7 +109,7 @@ label.check{display:flex;align-items:center;gap:8px;min-height:30px}
  .signin{padding-block:12px}
  #login-form{padding-block:14px 18px}
  .signin-field+label:not(.remember){margin-top:10px}
- #login-form .remember{margin:6px 0 8px}
+ .login-options{margin:6px 0 8px}
  .entry-scene{height:auto;min-height:74px}
 }
 @media(max-height:480px) and (min-width:500px) and (max-width:680px){

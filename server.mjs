@@ -6,8 +6,9 @@ import { readFile, stat, readdir,realpath } from 'node:fs/promises';
 import { join, resolve, relative, basename,isAbsolute,sep } from 'node:path';
 import {
   root, get, all, put, transaction, initialize, live, accountRoles, userNames, administrator, activity, audit, check, text,
-  randomToken, digest, verifyPassword, hashPassword, gid, gateways, rights, spaceOf, admin, profiles
+  digest, verifyPassword, hashPassword, gid, gateways, rights, spaceOf, admin, profiles
 } from './lib/core.mjs';
+import {webSessions} from './lib/web-sessions.mjs';
 import {indexDevices} from './public/directory.js';
 import {signalLog,clearLog} from './lib/channel-log.mjs';
 import {initBoards,initModuleTypes,saveBoard} from './lib/boards.mjs';
@@ -36,12 +37,13 @@ if(live){
   const target=new URL(originURL);
   if (target.origin!==originURL||(tunnel ? !/^http:\/\/127\.0\.0\.1:\d+$/.test(originURL) : target.protocol!=='https:')) throw Error('正式服务须指定 HTTPS 站点或仅绑定回环地址的 SSH 隧道');
 }
-const sessions = new Map(), subscribers = new Map(), rates = new Map();
-const sessionTTL = 8*3600000;
+const subscribers = new Map(), rates = new Map();
 const xaeroRoot = resolve(process.env.XAERO_ROOT || defaultXaeroRoot);
 let loginJobs = 0;
 await initialize();
 if (get('meta','system').demo === live) throw Error('测试与正式环境需要各自的数据目录，不能混用');
+const sessions=webSessions({secure:live&&!tunnel,tunnel,disconnect:closeStreams});
+const {session,revoke}=sessions;
 initChannelCovers();initProjectSpaces();initBoards();initModuleTypes();initMapLayers();followTrends();
 // Only the source checkout has a local practice host. Never provision one
 // in a deployed server, nor in a test fixture that did not request it.
@@ -145,19 +147,8 @@ function limit(key,quota,period) {
   if (!entry || entry.until<now) rates.set(key,{until:now+period,count:1});
   else check(++entry.count<=quota,'操作过于频繁，请稍后重试',429);
 }
-function session(req) {
-  const pattern=tunnel?/(?:^|; *)pocket_cloud=([A-Za-z0-9_-]{43})(?:;|$)/:/(?:^|; *)pocket=([A-Za-z0-9_-]{43})(?:;|$)/;
-  const key = req.headers.cookie?.match(pattern)?.[1];
-  const s = sessions.get(key);
-  return s && s.expires>Date.now() ? s : null;
-}
-function revoke(s) {
-  if (!s) return;
-  sessions.delete(s.key);
+function closeStreams(s) {
   for (const [res,client] of subscribers) if(client===s) {subscribers.delete(res);res.end();}
-}
-function setCookie(res,key) {
-  res.setHeader('Set-Cookie',(tunnel?'pocket_cloud':'pocket')+'='+key+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(key?sessionTTL/1000:0)+(live&&!tunnel?'; Secure':''));
 }
 function notify(owner = null) {
   if(!subscribers.size)return;
@@ -237,10 +228,7 @@ async function login(req,res) {
     const user=get('user',who);
     check(await verifyPassword(data.password,user.password),'账号或密码不正确',401);
     check(get('user',who).password===user.password,'密码已更新，请重新登录',409);
-    revoke(session(req));
-    const key=randomToken();
-    sessions.set(key,{name:who,key,expires:Date.now()+sessionTTL});
-    setCookie(res,key);
+    sessions.signIn(req,res,user,data.keepSignedIn);
     rates.delete('login-'+who);
     return ok(res,{snapshot:snapshot(who)});
   } finally {loginJobs--;}
@@ -252,14 +240,15 @@ function passwordInput(value,minimum=10) {
 async function replacePassword(active,target,next) {
   const self=active.name===target.name;
   const password=await hashPassword(passwordInput(next,self?10:6));
-  transaction(()=>{
-    check(sessions.get(active.key)===active&&active.expires>Date.now(),'请重新登录',401);
+  const disconnectOthers=transaction(()=>{
+    check(sessions.valid(active),'请重新登录',401);
     const current=get('user',target.name);
     check(current&&current.password===target.password,'密码已变化，请重新操作',409);
     put('user',{...current,password,initial:false});
     audit(active.name,self?'修改密码':'重置用户密码',self?'个人账户':target.name,active.name);
+    return sessions.passwordChanged(target.name,password,active);
   });
-  for(const s of sessions.values())if(s.name===target.name&&s!==active)revoke(s);
+  disconnectOthers();
 }
 function sameOrigin(req) {
   const origin=req.headers.origin;
@@ -316,7 +305,7 @@ async function api(req,res,url) {
   const cover=path.match(/^\/api\/channel-covers\/([\w-]+)\/[a-f0-9]{24}\.(?:png|jpeg|webp)$/);
   if(cover&&method==='GET')return serveChannelCover(req,res,name,cover[1],path);
   if(path==='/api/projects'||path.startsWith('/api/projects/')||path.startsWith('/api/project-files/')||path==='/api/project-images')
-    return projectApi(req,res,url,name,{ok,json,limit,authorized:()=>sessions.has(active.key)&&active.expires>Date.now(),notify:notifyProject,
+    return projectApi(req,res,url,name,{ok,json,limit,authorized:()=>sessions.valid(active),notify:notifyProject,
       boardChanged:hosts=>{if(hosts)tokens=gateways();followTrends();notify();}});
   if(path==='/api/control/module-policy'&&method==='PATCH'){
     check(name===administrator,'需要超级管理员权限',403);
@@ -365,7 +354,7 @@ async function api(req,res,url) {
     if(!board[2]&&method==='PUT'){
       limit('layout-'+name,60,60000);
       const data=await json(req,768*1024);
-      check(sessions.has(active.key),'请重新登录',401);
+      check(sessions.valid(active),'请重新登录',401);
       const out=transaction(()=>saveBoard(name,id,data));followTrends();
       notify();return ok(res,out);
     }
@@ -388,7 +377,7 @@ async function api(req,res,url) {
   const mapAll=path.match(/^\/api\/control\/hosts\/([^/]+)\/map-all$/);
   if(mapAll&&method==='POST'){
     const {spaceId}=await json(req,2048);
-    check(sessions.has(active.key),'请重新登录',401);
+    check(sessions.valid(active),'请重新登录',401);
     limit('manage-'+name,100,60000);
     const out=transaction(()=>mapHostChannels(name,decodeURIComponent(mapAll[1]),spaceId));
     if(out.created||out.joined)notify();
@@ -397,7 +386,7 @@ async function api(req,res,url) {
   if(control && ['POST','PATCH','DELETE'].includes(method)){
     const section=control[1],id=control[2]&&decodeURIComponent(control[2]);
     const data=method==='DELETE'?(section==='channels'&&req.headers['content-type']?await json(req,2048):{}):await json(req,768*1024);
-    check(sessions.has(active.key),'请重新登录',401);
+    check(sessions.valid(active),'请重新登录',401);
     limit('manage-'+name,100,60000);
     const out=transaction(()=>{
       if(section==='hosts'){
@@ -448,7 +437,7 @@ async function api(req,res,url) {
   if(path==='/api/channels/refresh'&&method==='POST'){
     limit('refresh-'+name,100,60000);
     const {ids}=await json(req,12*1024);
-    check(sessions.has(active.key),'请重新登录',401);
+    check(sessions.valid(active),'请重新登录',401);
     check(Array.isArray(ids)&&ids.length>0&&ids.length<=64&&ids.every(id=>typeof id==='string'&&id.length<=128),'信道列表无效');
     const access=rights(name),batch=[...new Set(ids)];
     transaction(()=>{for(const id of batch)requestChannelRefresh(name,id,access);});
@@ -462,7 +451,7 @@ async function api(req,res,url) {
     notify();return ok(res,imported);
   }
   const data=logs&&method==='DELETE'?{}:await json(req,path==='/api/preferences'&&method==='PATCH'?20*1024*1024:96*1024);
-  check(sessions.has(active.key),'请重新登录',401);
+  check(sessions.valid(active),'请重新登录',401);
   if(path==='/api/maps/local' && method==='POST'){
     check(admin(name)&&!live,'仅本地管理员可以使用服务器文件夹',403);
     limit('map-local-'+name,8,60000);
@@ -495,7 +484,7 @@ async function api(req,res,url) {
     return ok(res,result);
   }
   if (path==='/api/auth/logout' && method==='POST') {
-    revoke(active);setCookie(res,'');return ok(res);
+    sessions.signOut(res,active);return ok(res);
   }
   if (path==='/api/auth/password' && method==='POST') {
     limit('pwd-'+name,5,60000);
@@ -574,7 +563,7 @@ export const server=http.createServer(async (req,res)=>{
 });
 setInterval(()=>{
   const now=Date.now();
-  for(const s of sessions.values()) if(s.expires<=now) revoke(s);
+  sessions.sweep(now);
   for(const [key,item] of rates) if(item.until<now)rates.delete(key);
   for(const res of subscribers.keys()) res.write(': ping\n\n');
   for(const recipient of new Set(cleanHistory(now).map(q=>q.owner)))notify(recipient);

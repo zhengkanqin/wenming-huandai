@@ -10,7 +10,7 @@ export async function request(path,method='GET',body,raw=false,member,bases){
   for(const m of bases||[])if(Array.isArray(m.tiles)&&/^[\w-]{1,80}$/.test(m.id))
     known.set(m.id+':'+m.version,m);
   if(known.size)init.headers['X-Pocket-Maps']=[...known.keys()].join(',');
-  if(path==='session'&&AbortSignal.timeout)init.signal=AbortSignal.timeout(8000);
+  if(path==='session'&&AbortSignal.timeout)init.signal=AbortSignal.timeout(20000);
   if(body!==undefined){
     init.headers['Content-Type']=raw?'application/octet-stream':'application/json';
     init.body=raw?body:JSON.stringify(body);

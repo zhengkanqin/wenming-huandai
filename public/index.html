@@ -11,7 +11,13 @@
 </head>
 <body>
   <div class="sky" aria-hidden="true"><div class="clouds"></div><div class="meadow"></div></div>
-  <div id="launch" role="status" aria-label="正在进入文明环带"><img src="/mark.svg" width="84" height="84" alt=""></div>
+  <div id="launch">
+    <img src="/mark.svg" width="84" height="84" alt="文明环带">
+    <div class="launch-message">
+      <p id="connect-state" role="status" aria-live="polite"></p>
+      <button id="reconnect" type="button" class="btn" hidden>重新连接</button>
+    </div>
+  </div>
   <main id="login" class="signin" hidden>
     <section class="entry">
       <div class="entry-scene">
@@ -29,7 +35,10 @@
           <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="128" placeholder="输入密码">
           <button id="reveal" type="button" aria-label="显示密码" aria-pressed="false" class="icon-btn"></button>
         </div>
-        <label class="check remember"><input id="remember" type="checkbox" checked>记住账号</label>
+        <div class="login-options">
+          <label class="check"><input id="remember" type="checkbox" checked>记住账号</label>
+          <label class="check"><input id="keep-login" type="checkbox" autocomplete="off">保持登录 30 天</label>
+        </div>
         <div id="login-error" class="error" role="alert"></div>
         <button class="btn primary wide" type="submit" id="login-btn" disabled>登录</button>
       </form>
