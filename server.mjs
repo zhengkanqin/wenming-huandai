@@ -9,6 +9,7 @@ import {
   digest, verifyPassword, hashPassword, gid, gateways, rights, spaceOf, admin, profiles
 } from './lib/core.mjs';
 import {webSessions} from './lib/web-sessions.mjs';
+import {privateImage,notModified,staticAssets} from './lib/asset-cache.mjs';
 import {indexDevices} from './public/directory.js';
 import {signalLog,clearLog} from './lib/channel-log.mjs';
 import {initBoards,initModuleTypes,saveBoard} from './lib/boards.mjs';
@@ -285,8 +286,11 @@ async function api(req,res,url) {
     const blob=get('avatar',avatar[1]);
     const cover=blob?.coverImage===path,valid=cover?blob?.coverBody:blob?.image===path&&blob?.body;
     check(valid,'头像不存在',404);
-    res.writeHead(200,{'Content-Type':cover?(blob.coverType||'image/jpeg'):'image/png','Cache-Control':'private, max-age=86400, immutable'});
-    return res.end(Buffer.from(cover?blob.coverBody:blob.body,'base64'));
+    const headers={'Cache-Control':privateImage,ETag:'"'+path.split('/').at(-1)+'"'};
+    if(notModified(req,res,headers))return;
+    const image=Buffer.from(cover?blob.coverBody:blob.body,'base64');
+    res.writeHead(200,{...headers,'Content-Type':cover?(blob.coverType||'image/jpeg'):'image/png','Content-Length':image.length});
+    return res.end(image);
   }
   if (path==='/api/members' && method==='GET') {
     const roles=accountRoles();
@@ -363,10 +367,17 @@ async function api(req,res,url) {
   const item=path.match(/^\/api\/items\/(catalog\.json|[a-f0-9]{20}\.png)$/);
   if(item&&method==='GET'){
     const isSheet=item[1].endsWith('.png');
-    const data=await readFile(join(process.env.ITEM_ATLAS_DIR||join(root,'data','item-icons'),item[1])).catch(()=>null);
+    const file=join(process.env.ITEM_ATLAS_DIR||join(root,'data','item-icons'),item[1]);
+    const info=await stat(file,{bigint:true}).catch(()=>null);
+    check(info?.isFile(),'未建立物品图集',404);
+    // Sheets use content hashes. The stable catalog URL must discover a new
+    // sheet immediately, including after an atomic catalog replacement.
+    const tag=isSheet?item[1]:[info.ino,info.size,info.mtimeNs,info.ctimeNs].join('-');
+    const headers={'Cache-Control':isSheet?privateImage:'private, no-cache',ETag:'"'+tag+'"',Vary:'Cookie'};
+    if(notModified(req,res,headers))return;
+    const data=await readFile(file).catch(()=>null);
     check(data,'未建立物品图集',404);
-    res.writeHead(200,{'Content-Type':isSheet?'image/png':'application/json; charset=utf-8','Content-Length':data.length,
-      'Cache-Control':isSheet?'private, max-age=2592000, immutable':'private, max-age=60'});
+    res.writeHead(200,{...headers,'Content-Type':isSheet?'image/png':'application/json; charset=utf-8','Content-Length':data.length});
     return res.end(data);
   }
   const control=path.match(/^\/api\/control\/(hosts|subscriptions|modules|channels)(?:\/([^/]+))?$/);
@@ -427,7 +438,7 @@ async function api(req,res,url) {
     if(/^\/api\/tiles\/tile-[0-9a-f-]+$/.test(path)) {
       const id=path.slice(11);
       // Every changed PNG, including a rebuilt overview, gets a new tile ID.
-      const headers={'Cache-Control':'private, max-age=31536000, immutable','ETag':'"'+id+'"'};
+      const headers={'Cache-Control':privateImage,'ETag':'"'+id+'"'};
       if(req.headers['if-none-match']===headers.ETag){
         check(hasTile(id),'瓦片不存在',404);
         res.writeHead(304,headers);return res.end();
@@ -539,6 +550,7 @@ async function api(req,res,url) {
 }
 
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',woff2:'font/woff2'};
+const publicAsset=staticAssets(join(root,'public'),live);
 export const server=http.createServer(async (req,res)=>{
   res.startedAt=performance.now();
   res.setHeader('Cache-Control','no-store');
@@ -552,14 +564,11 @@ export const server=http.createServer(async (req,res)=>{
     const file=url.pathname==='/'?'index.html':url.pathname.slice(1);
     const ext=file.split('.').pop();
     check(['GET','HEAD'].includes(req.method) && /^[\w-]+\.[a-z0-9]+$/.test(file) && Object.hasOwn(mime,ext),'页面不存在',404);
-    const path=join(root,'public',file);
-    const info=await stat(path).catch(()=>null);
-    check(info?.isFile(),'页面不存在',404);
-    const etag='"'+info.size+'-'+Math.trunc(info.mtimeMs)+'"';
-    if(req.headers['if-none-match']===etag){res.writeHead(304,{'Cache-Control':'no-cache','ETag':etag});return res.end();}
-    const body=req.method==='HEAD'?undefined:await readFile(path);
-    res.writeHead(200,{'Content-Type':mime[ext],'Content-Length':body?.length??info.size,'Cache-Control':'no-cache','ETag':etag});
-    res.end(body);
+    const asset=await publicAsset(file,url.search);
+    check(asset,'页面不存在',404);
+    if(notModified(req,res,asset.headers))return;
+    res.writeHead(200,{...asset.headers,'Content-Type':mime[ext],'Content-Length':asset.body.length});
+    res.end(req.method==='HEAD'?undefined:asset.body);
   } catch(e){
     if(res.headersSent) return res.destroy();
     if(!e.status) console.error('Request failed',e.name,e.code || '',e.stack?.split('\n')[1]);

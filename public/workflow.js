@@ -1,3 +1,6 @@
+const imageTypes=new Map(Object.entries({png:'png',jpg:'jpeg',jpeg:'jpeg',jfif:'jpeg',webp:'webp',gif:'gif',bmp:'bmp',avif:'avif',ico:'x-icon',svg:'svg+xml',apng:'apng'}));
+export const resourceImageType=file=>imageTypes.get(file.name.split('.').at(-1).toLowerCase());
+
 // A predecessor must be finished before work starts. Unrelated tasks can run together.
 export const dependencies=t=>t.dependencies||[];
 export const people=t=>t.assignees||[t.assignee].filter(Boolean);

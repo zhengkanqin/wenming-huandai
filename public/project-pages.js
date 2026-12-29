@@ -1,6 +1,6 @@
 import {$,$$,esc,icon,time,empty,confirmAction,toast,errorText} from './ui.js';
 import {taskGrid} from './task-grid.js';
-import {people,indexTasks,waitingFor,taskHeaders,canReport as mayReport,myTodos} from './workflow.js';
+import {people,indexTasks,waitingFor,taskHeaders,canReport as mayReport,myTodos,resourceImageType} from './workflow.js';
 import {themes,themeOf,landscape} from './project-art.js';
 import {person,stackPeople,taskPeople,monthDay,due,stageOf,pill,bar,stats,routeTo,cmd,tool,taskViews} from './project-ui.js';
 import {viewPhotos,imageURL,attachPlan,drawPlan} from './project-media.js';
@@ -391,19 +391,19 @@ const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFi
 export function resources(ctx,root,p){
   const can=p.status==='active';
   let files=p.resources||[],busy=false,dead=false,revision=0;
-  const formats=new Map(Object.entries({png:'png',jpg:'jpeg',jpeg:'jpeg',jfif:'jpeg',webp:'webp',gif:'gif',bmp:'bmp',avif:'avif',ico:'x-icon',svg:'svg+xml',apng:'apng'}));
-  const typeOf=file=>formats.get(file.name.split('.').at(-1).toLowerCase());
   const controller=new AbortController();
   async function preview(file,el){
     if(!file||el.hasAttribute('aria-busy'))return;
     el.setAttribute('aria-busy','true');
     try{
-      const r=await fetch(imageURL(file.id),{signal:controller.signal});
+      const r=await fetch(imageURL(file.id)+'?preview='+encodeURIComponent(p.id),{
+        signal:controller.signal,headers:{'X-Pocket-Member':ctx.s.user.name}
+      });
       if(!r.ok)throw Error('无法加载图片');
       // Keep the original download isolated. Only an img element consumes this blob.
       const blob=await r.blob();
       if(dead)return;
-      const url=URL.createObjectURL(blob.slice(0,blob.size,'image/'+typeOf(file)));
+      const url=URL.createObjectURL(blob.slice(0,blob.size,'image/'+resourceImageType(file)));
       const layer=viewPhotos([{url,name:file.name}]);
       layer.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
     }catch(e){if(!dead)errorText(e);}
@@ -419,7 +419,7 @@ export function resources(ctx,root,p){
     list.innerHTML=files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase())).map(f=>{
       const ext=(f.name.match(/\.([a-zA-Z0-9]{1,6})$/)?.[1]||'FILE').toUpperCase();
       const del=can&&(p.manage||f.owner===ctx.s.user.name);
-      const image=typeOf(f),start=image?`<button type="button" class="oa-resource-preview" data-preview="${esc(f.id)}">`:`<a href="${imageURL(f.id)}" download="${esc(f.name)}">`;
+      const image=resourceImageType(f),start=image?`<button type="button" class="oa-resource-preview" data-preview="${esc(f.id)}">`:`<a href="${imageURL(f.id)}" download="${esc(f.name)}">`;
       return `<div class="oa-resource">${start}<span class="oa-file-badge" data-ext="${ext}">${ext}</span>
         <span class="grow"><strong>${esc(f.name)}</strong><small>${size(f.bytes)}</small></span>${image?'</button>':'</a>'}
         ${person(ctx,f.owner)}<time>${time(f.created)}</time>

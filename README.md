@@ -79,6 +79,7 @@ npm run demo
 | `npm run dev` | 监听服务端源码变化并重启 |
 | `npm run check` | 检查 JavaScript 和 Lua 语法、网关调用 |
 | `npm test` | 运行接口、权限、数据格式、布局和持久化测试 |
+| `node tools/check-image-cache.mjs` | 验证项目图片缓存、资源预览、下载和退出后的访问限制 |
 | `node tools/check-tile-loading.mjs` | 验证弱网下的地图预览、跨模块复用及透明区域补图 |
 | `npm run test:ui` | 用本机 Chromium 或 Edge 验证桌面和移动布局，可通过 `EDGE_PATH` 指定浏览器 |
 | `npm run build` | 生成含运行依赖的 `build/Server/`，目标机器需安装 Node.js 24 |
