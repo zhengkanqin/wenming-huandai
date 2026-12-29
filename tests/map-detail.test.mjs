@@ -82,11 +82,16 @@ test('跨用户增量保留原生颜色，标注和光照变更复用瓦片，�
   assert.equal((await state()).tiles[0].id,id);
   assert.equal((await update(b,raw)).count,1);
   const mixed=(await state()).tiles[0],response=await fetchAs(f.base+'/api/tiles/'+mixed.id);
-  assert.match(response.headers.get('cache-control'),/private.*immutable/);
+  assert.equal(response.headers.get('cache-control'),'private, max-age=31536000, immutable');
+  assert.notEqual(mixed.id,id);
+  assert.equal((await fetchAs(f.base+'/api/tiles/'+id,{'If-None-Match':'"'+id+'"'})).status,404);
   const pixels=Buffer.from(await response.arrayBuffer());
   assert.equal(pixel(pixels,0,0),0xbe507bff,'原生颜色受保护');
   assert.equal(pixel(pixels,3,1),0x436478ff,'原来的空白已补齐');
-  assert.equal((await fetchAs(f.base+'/api/tiles/'+mixed.id,{'If-None-Match':response.headers.get('etag')})).status,304);
+  const unchanged=await fetchAs(f.base+'/api/tiles/'+mixed.id,{'If-None-Match':response.headers.get('etag')});
+  assert.equal(unchanged.status,304);
+  assert.equal(unchanged.headers.get('cache-control'),response.headers.get('cache-control'));
+  assert.equal((await unchanged.arrayBuffer()).byteLength,0);
   const hashes=(await b(path+'/manifest')).hashes;
   for(const e of [light,raw]){
     assert.equal(hashes[fileKey(e.name)],await fingerprint(e.file));

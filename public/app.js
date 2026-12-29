@@ -10,6 +10,7 @@ import {makeControl} from './control.js';
 import {makeChannelCenter} from './channel-center.js';
 import {makeUsers,passwordForm} from './users.js';
 import {makeModuleAdmin} from './module-admin.js';
+import {tileCache} from './tile-cache.js';
 
 const screen=$('#screen'),nav=$('#nav'),narrow=matchMedia('(max-width:900px)');
 let onLogout,skew=0,source,timer,current,epoch=0,inFlight=null,queued=null;
@@ -56,6 +57,7 @@ function clearUser(reason=''){
   $('#toast').hidden=true;workspace.hidden=true;
   screen.replaceChildren();nav.replaceChildren();account.replaceChildren();menu.hidden=true;
   ctx.s=null;ctx.sources.clear();ctx.view='';projects.reset();pending.clear();inFlight=null;queued=null;
+  tileCache.clear();
   onLogout(reason);
 }
 async function api(path,method='GET',body,raw=false){

@@ -70,6 +70,8 @@ npm run demo
 - **工作表**支持多张表、合并单元格、区域粘贴与撤销。负责人可分别授予每张表的读写权限。
 - **动态与资源**支持带图汇报、上传文件和预览图片。项目动态全服可见，项目成员可提交汇报。
 
+地图按视野和缩放比例加载。网页优先显示当前精度的地形，加载较慢时先用概览补上空白。各模块共用底图缓存，浏览器可将图片保留一年。同步 Xaero 底图后，只有发生变化的瓦片会换用新地址。
+
 ## 开发与验证
 
 | 命令 | 用途 |
@@ -77,6 +79,7 @@ npm run demo
 | `npm run dev` | 监听服务端源码变化并重启 |
 | `npm run check` | 检查 JavaScript 和 Lua 语法、网关调用 |
 | `npm test` | 运行接口、权限、数据格式、布局和持久化测试 |
+| `node tools/check-tile-loading.mjs` | 验证弱网下的地图预览、跨模块复用及透明区域补图 |
 | `npm run test:ui` | 用本机 Chromium 或 Edge 验证桌面和移动布局，可通过 `EDGE_PATH` 指定浏览器 |
 | `npm run build` | 生成含运行依赖的 `build/Server/`，目标机器需安装 Node.js 24 |
 | `npm run atlas -- "<游戏实例目录>"` | 从本机客户端和模组生成[物品图集](docs/deployment.md#物品图集) |

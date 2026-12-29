@@ -22,7 +22,7 @@ import {initChannelCovers,serveChannelCover} from './lib/channel-covers.mjs';
 import {localBuild} from './lib/local-build.mjs';
 import {cleanProjectFiles} from './lib/project-files.mjs';
 import {folderFiles,packEntries,compareEntries,fingerprint} from './public/folder.js';
-import { preferences, prepareAvatar, importMap, tile, mapChange,mapManifest } from './lib/work.mjs';
+import { preferences, prepareAvatar, importMap, tile, hasTile, mapChange,mapManifest } from './lib/work.mjs';
 import {initMapLayers,visibleMaps} from './lib/map-layers.mjs';
 import { controlSnapshot, createMember, updateMember, hostInstall, adminHost, saveGrants, adminSubscription, adminModule, adminChannelSpace } from './lib/control.mjs';
 
@@ -425,10 +425,15 @@ async function api(req,res,url) {
       return;
     }
     if(/^\/api\/tiles\/tile-[0-9a-f-]+$/.test(path)) {
-      const png=tile(path.slice(11));
+      const id=path.slice(11);
+      // Every changed PNG, including a rebuilt overview, gets a new tile ID.
+      const headers={'Cache-Control':'private, max-age=31536000, immutable','ETag':'"'+id+'"'};
+      if(req.headers['if-none-match']===headers.ETag){
+        check(hasTile(id),'瓦片不存在',404);
+        res.writeHead(304,headers);return res.end();
+      }
+      const png=tile(id);
       check(png,'瓦片不存在',404);
-      const headers={'Cache-Control':'private, max-age=604800, immutable','ETag':'"'+path.slice(11)+'"'};
-      if(req.headers['if-none-match']===headers.ETag){res.writeHead(304,headers);return res.end();}
       res.writeHead(200,{...headers,'Content-Type':'image/png','Content-Length':png.length});
       return res.end(png);
     }

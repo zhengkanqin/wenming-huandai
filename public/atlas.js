@@ -1,5 +1,6 @@
 import {$,$$,esc,icon,field,select,checkbox,dimensions,toast,errorText} from './ui.js';
 import {fitBox,followCamera,roundedView} from './map-view.js';
+import {tileIndex,tileLayer} from './map-tiles.js';
 import {paintNames} from './map-labels.js';
 import {lockReason,defaultMapId} from './layout.js';
 import {toAFN,parseEditorShape} from './geometry.js';
@@ -8,7 +9,6 @@ import {drawChunks,vertexIndex,snappedPoint} from './chunk-grid.js';
 import {directoryFields,folderPicker} from './xaero-source.js';
 const kinds={point:'点位',line:'线路',area:'区域'};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const tileURL=id=>'/api/tiles/'+id;
 const path=(p,m)=>[p[0]*m.k+m.ox,p[2]*m.k+m.oz];
 const coords=p=>p.join(',');
 const pointsField=points=>points.map(coords).join('\n');
@@ -53,9 +53,12 @@ export function makeAtlas(ctx,root,plan=null){
   const onError=plan?.onError||errorText;
   let chunkGrid=false,vertices=null,labelBoxes=[];
   let module,editing,rev,disabled,active='',dim='overworld',canvas,stage,side,observer,raf,center={x:0,z:0,k:1};
-  let draft=null,cursor=null,hover=null,drag=null,pinsVisible=true,cache=new Map(),hidden=new Set();
-  let frame=0,pointerIds=new Map(),pinch=null,loading=0,lastLayerKey='',layers=[];
-  let panel='',dirty=false,key='',manual=false,dead=false,config='',inView=true,io,pick=null,refreshTimer=null,refreshSpec='';
+  let draft=null,cursor=null,hover=null,drag=null,pinsVisible=true,hidden=new Set();
+  let pointerIds=new Map(),pinch=null,lastLayerKey='',layers=[];
+  const background=tileLayer(redraw);
+  // The board applies the grid dimensions after refresh(). Wait for layout
+  // and the first visibility report before requesting any tiles.
+  let panel='',dirty=false,key='',manual=false,dead=false,config='',inView=false,io,pick=null,refreshTimer=null,refreshSpec='';
   const current=()=>ctx.s.maps.find(m=>m.id===active);
   const baseId=()=>module.config.mapId||defaultMapId(ctx.s.maps);
   const canMark=()=>plan?plan.editable:!!current();
@@ -111,10 +114,7 @@ export function makeAtlas(ctx,root,plan=null){
     const base=current(),map=JSON.stringify([active,dim,base?.version,base?.tiles.length]);
     if(mapKey!==map){
       mapKey=map;originals=base?.tiles.filter(t=>t.dimension===dim)||[];
-      const key=t=>[t.x,t.z,t.scale].join(':');
-      const tiles=new Map(originals.map(t=>[key(t),t]));
-      for(const t of base?.previews||[])if(t.dimension===dim)tiles.set(key(t),t);
-      tileBoxes=[...tiles.values()].sort((a,b)=>b.scale-a.scale);
+      tileBoxes=tileIndex(originals,base?.previews?.filter(t=>t.dimension===dim)||[]);
     }
     visiblePins=pinsVisible?pins():[];
     sortedFeatures=[...layers,...visiblePins].sort((a,b)=>minimum[b.kind]-minimum[a.kind]);
@@ -236,7 +236,11 @@ export function makeAtlas(ctx,root,plan=null){
     };
     observer=new ResizeObserver(()=>{if(!manual&&!draft&&!dirty&&!drag&&!pinch)fit(true);else redraw();});
     observer.observe(stage);
-    io=new IntersectionObserver(entries=>{inView=entries.at(-1).isIntersecting;if(inView)redraw();},{rootMargin:'160px'});io.observe(root);
+    io=new IntersectionObserver(entries=>{
+      inView=entries.at(-1).isIntersecting;
+      if(inView)redraw();
+      else background.release();
+    },{rootMargin:'160px'});io.observe(root);
     root.onfullscreenchange=()=>{
       const button=$('[data-map=full]',root),active=document.fullscreenElement===root;
       button.innerHTML=icon(active?'shrink':'expand');button.ariaLabel=active?'退出全屏':'全屏';
@@ -293,30 +297,15 @@ export function makeAtlas(ctx,root,plan=null){
     dead=true;clearInterval(refreshTimer);refreshSpec='';cancelAnimationFrame(raf);observer?.disconnect();io?.disconnect();
     cancelGesture();
     root.onclick=null;root.onfullscreenchange=null;
-    for(const item of cache.values())item.image.onload=item.image.onerror=null;
-    cache.clear();canvas=null;
+    background.release();canvas=null;
   }
   function redraw(){if(canvas&&!raf&&inView)raf=requestAnimationFrame(paint);}
-  function look(t){
-    let item=cache.get(t.id);
-    if(item){
-      item.frame=frame;
-      if(item.failure&&Date.now()-item.failure>30000){cache.delete(t.id);item=null;}
-    }
-    if(!item&&loading<6){
-      const image=new Image();item={image,frame};cache.set(t.id,item);loading++;
-      image.decoding='async';
-      const done=ok=>{loading--;item.ok=ok;item.failure=ok?0:Date.now();redraw();};
-      image.onload=()=>done(true);image.onerror=()=>done(false);image.src=tileURL(t.id);
-    }
-    return item;
-  }
   function view(){
     const [w,h]=size(),{x,z,k}=center;
     return {w,h,k,ox:w/2-x*k,oz:h/2-z*k};
   }
   function paint(){
-    raf=0;if(!canvas||!ctx.s)return;
+    raf=0;if(!canvas||!ctx.s||!inView||!stage.clientWidth||!stage.clientHeight)return;
     const m=view(),{w,h,k,ox,oz}=m,dpr=Math.min(2,window.devicePixelRatio||1);
     const W=Math.round(w*dpr),H=Math.round(h*dpr);
     if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
@@ -328,40 +317,7 @@ export function makeAtlas(ctx,root,plan=null){
     for(let x=ox%spacing;x<w;x+=spacing){g.moveTo(x,0);g.lineTo(x,h);}
     for(let y=oz%spacing;y<h;y+=spacing){g.moveTo(0,y);g.lineTo(w,y);}
     g.stroke();
-    const rows=tileBoxes;
-    frame++;
-    const boxes=rows.map(t=>({t,x:ox+t.x*k,y:oz+t.z*k,width:t.width*t.scale*k,height:t.height*t.scale*k}))
-      .filter(b=>b.x+b.width>=0&&b.x<=w&&b.y+b.height>=0&&b.y<=h);
-    // Coarse imagery remains underneath detailed tiles wherever a leaf is missing.
-    const budget=110;
-    const scales=new Set(boxes.map(b=>b.t.scale));
-    const levels=new Set(boxes.filter(b=>b.t.width===512&&b.t.height===512).map(({t})=>[t.scale,t.x,t.z].join(':')));
-    // Use a coarser tile only while it has enough samples for this viewport.
-    const wanted=boxes.filter(({t})=>{
-      for(const scale of scales){
-        if(scale<=t.scale||scale*k*dpr>1)continue;
-        const span=scale*512, x=Math.floor(t.x/span)*span,z=Math.floor(t.z/span)*span;
-        if(t.x+t.width*t.scale<=x+span&&t.z+t.height*t.scale<=z+span&&levels.has([scale,x,z].join(':')))return false;
-      }
-      return true;
-    });
-    const visible=wanted.length<=budget?wanted:wanted.sort((a,b)=>b.t.scale-a.t.scale||
-      Math.hypot(a.x+a.width/2-w/2,a.y+a.height/2-h/2)-Math.hypot(b.x+b.width/2-w/2,b.y+b.height/2-h/2)).slice(0,budget);
-    let failed=0;
-    for(const {t,x,y,width,height} of visible){
-      const item=look(t);
-      if(item?.failure)failed++;
-      if(!item?.ok)continue;
-      g.imageSmoothingEnabled=k*t.scale<1;
-      const left=Math.round(x*dpr)/dpr,top=Math.round(y*dpr)/dpr;
-      g.drawImage(item.image,left,top,Math.round((x+width)*dpr)/dpr-left,Math.round((y+height)*dpr)/dpr-top);
-    }
-    if(cache.size>144){
-      for(const [id,item] of [...cache].sort((a,b)=>a[1].frame-b[1].frame)){
-        if(cache.size<=125)break;
-        if(item.frame<frame&&(item.ok||item.failure))cache.delete(id);
-      }
-    }
+    const {failed,reduced}=background.draw(g,tileBoxes,m,dpr);
     if(chunkGrid)drawChunks(g,m);
     if(k>.5){
       g.strokeStyle='#fff8';g.lineWidth=1;
@@ -396,7 +352,7 @@ export function makeAtlas(ctx,root,plan=null){
     const missing=!plan&&!active&&!features.length&&!draft&&!documentPreview;
     first.hidden=!missing||editing||disabled||lockedView||hiddenTools||!!panel||!ctx.s.user.admin;
     hint.textContent=missing?(ctx.s.user.admin?(editing?'保存布局后可同步底图':''):'等待管理员同步底图'):
-      !plan&&active&&!rows.length&&!features.length?'当前维度暂无底图':failed?'有 '+failed+' 块底图未加载':wanted.length>budget?'请放大查看详细瓦片':'';
+      !plan&&active&&!tileBoxes.length&&!features.length?'当前维度暂无底图':failed?'有 '+failed+' 块底图未加载':reduced?'请放大查看详细瓦片':'';
     hint.hidden=!hint.textContent||!!draft;
     canvas.style.cursor=lockedView?'default':drag?'grabbing':positionNode>=0||draft?.drawing?'crosshair':hover?'pointer':'grab';
   }
